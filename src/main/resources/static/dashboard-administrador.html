@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel Admin — Sistema DJ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar-flutuante">
+    <div class="navbar-marca">🎧 Sistema DJ · Admin</div>
+    <div class="navbar-links">
+      <a href="/dashboard-administrador.html" class="ativo">Profissionais</a>
+    </div>
+    <div class="navbar-usuario">
+      <span id="nomeUsuario">—</span>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1 style="font-size: 24px; margin-bottom: 4px;">Gestão de Profissionais</h1>
+    <p style="color: var(--text-muted); margin: 0 0 28px 0;">Aprove, bloqueie ou reative o acesso de profissionais à plataforma.</p>
+
+    <div class="card" style="margin-bottom: 32px;">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Cadastrar Profissional</p>
+      <div id="alertaCadastro" class="alerta erro"></div>
+      <div id="sucessoCadastro" class="alerta" style="background: rgba(74,222,128,0.1); color: var(--success); border: 1px solid rgba(74,222,128,0.25);"></div>
+
+      <form id="formProfissional">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px;">
+          <div class="campo">
+            <label for="nome">Nome</label>
+            <input type="text" id="nome" required>
+          </div>
+          <div class="campo">
+            <label for="cpf">CPF</label>
+            <input type="text" id="cpf" required>
+          </div>
+          <div class="campo">
+            <label for="email">E-mail</label>
+            <input type="email" id="email" required>
+          </div>
+          <div class="campo">
+            <label for="telefoneWhatsapp">WhatsApp</label>
+            <input type="text" id="telefoneWhatsapp">
+          </div>
+        </div>
+        <div class="campo">
+          <label for="senha">Senha inicial</label>
+          <input type="password" id="senha" required>
+        </div>
+        <button type="submit" class="btn" style="background: var(--accent); color: #14141c;">Cadastrar (entra como Ativo)</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Profissionais Cadastrados</p>
+      <div id="listaProfissionais"></div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    if (exigirLogin("ADMINISTRADOR")) {
+      document.getElementById("nomeUsuario").textContent = obterUsuarioLogado().nome;
+    }
+
+    const formProfissional = document.getElementById("formProfissional");
+    const alertaCadastro = document.getElementById("alertaCadastro");
+    const sucessoCadastro = document.getElementById("sucessoCadastro");
+
+    formProfissional.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      alertaCadastro.classList.remove("mostrar");
+      sucessoCadastro.classList.remove("mostrar");
+
+      const dados = {
+        nome: document.getElementById("nome").value,
+        cpf: document.getElementById("cpf").value,
+        email: document.getElementById("email").value,
+        telefoneWhatsapp: document.getElementById("telefoneWhatsapp").value,
+        senha: document.getElementById("senha").value,
+      };
+
+      try {
+        const criado = await apiPost("/profissionais/cadastro-admin", dados);
+        sucessoCadastro.textContent = `Profissional "${criado.nome}" cadastrado com sucesso, já Ativo.`;
+        sucessoCadastro.classList.add("mostrar");
+        formProfissional.reset();
+        carregarProfissionais();
+      } catch (erro) {
+        alertaCadastro.textContent = erro.message;
+        alertaCadastro.classList.add("mostrar");
+      }
+    });
+
+    function badgeSituacao(situacao) {
+      const mapa = {
+        ATIVO: "badge-ativo",
+        PENDENTE: "badge-pendente",
+        BLOQUEADO: "badge-bloqueado",
+      };
+      return `<span class="badge ${mapa[situacao] || ''}">${situacao}</span>`;
+    }
+
+    async function alterarSituacaoProfissional(id, novaSituacao) {
+      try {
+        await apiPatch(`/profissionais/${id}/situacao?novaSituacao=${novaSituacao}`);
+        carregarProfissionais();
+      } catch (erro) {
+        alert(erro.message);
+      }
+    }
+
+    async function carregarProfissionais() {
+      const lista = document.getElementById("listaProfissionais");
+      try {
+        const profissionais = await apiGet("/profissionais");
+        if (profissionais.length === 0) {
+          lista.innerHTML = `<p style="color: var(--text-muted); font-size: 14px;">Nenhum profissional cadastrado.</p>`;
+          return;
+        }
+
+        lista.innerHTML = profissionais.map(p => {
+          const botoes = [];
+          if (p.situacao === "PENDENTE") {
+            botoes.push(`<button class="btn" style="background: var(--success); color: #14141c; padding: 6px 12px; font-size: 12px;" onclick="alterarSituacaoProfissional(${p.idProfissional}, 'ATIVO')">Aprovar</button>`);
+          }
+          if (p.situacao !== "BLOQUEADO") {
+            botoes.push(`<button class="btn" style="background: var(--danger); color: #14141c; padding: 6px 12px; font-size: 12px;" onclick="alterarSituacaoProfissional(${p.idProfissional}, 'BLOQUEADO')">Bloquear</button>`);
+          }
+          if (p.situacao === "BLOQUEADO") {
+            botoes.push(`<button class="btn" style="background: var(--success); color: #14141c; padding: 6px 12px; font-size: 12px;" onclick="alterarSituacaoProfissional(${p.idProfissional}, 'ATIVO')">Reativar</button>`);
+          }
+          
+          botoes.push(`<button class="btn" style="background: transparent; border: 1px solid var(--danger); color: var(--danger); padding: 6px 12px; font-size: 12px;" onclick="excluirProfissionalConfirmado(${p.idProfissional}, '${p.nome.replace(/'/g, "\\'")}')">Excluir</button>`);
+          
+         return `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border);">
+              <div>
+                <strong>${p.nome}</strong> — ${p.email}
+                <br>
+                <span style="color: var(--text-muted); font-size: 13px;">CPF: ${p.cpf} · ${p.telefoneWhatsapp || 'sem telefone'}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 10px;">
+                ${badgeSituacao(p.situacao)}
+                ${botoes.join("")}
+              </div>
+            </div>
+          `;
+        }).join("");
+      } catch (erro) {
+        lista.innerHTML = `<p style="color: var(--danger); font-size: 14px;">Erro ao carregar profissionais: ${erro.message}</p>`;
+      }
+    }
+
+    carregarProfissionais();
+    
+    async function excluirProfissionalConfirmado(id, nome) {
+        const confirmado = confirm(`Tem certeza que deseja excluir "${nome}"? Essa ação não pode ser desfeita.`);
+        if (!confirmado) return;
+
+        try {
+          await chamarApi(`/profissionais/${id}`, { method: "DELETE" });
+          carregarProfissionais();
+        } catch (erro) {
+          alert(erro.message);
+        }
+      }      
+    
+  </script>
+
+</body>
+</html>

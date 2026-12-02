@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clientes — Sistema DJ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar-flutuante">
+    <div class="navbar-marca">🎧 Sistema DJ</div>
+    <div class="navbar-links">
+      <a href="/dashboard-profissional.html">Painel</a>
+      <a href="/clientes.html" class="ativo">Clientes</a>
+      <a href="/eventos.html">Agenda</a>
+      <a href="/equipamentos.html">Equipamentos</a>
+    </div>
+    <div class="navbar-usuario">
+      <span id="nomeUsuario">—</span>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1 style="font-size: 24px; margin-bottom: 24px;">Clientes</h1>
+
+    <div class="card" style="margin-bottom: 32px;">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Buscar por CPF/CNPJ</p>
+      <div style="display: flex; gap: 12px; align-items: flex-end;">
+        <div class="campo" style="flex: 1; margin-bottom: 0;">
+          <label for="buscaCpfCnpj">CPF ou CNPJ</label>
+          <input type="text" id="buscaCpfCnpj" placeholder="Somente numeros">
+        </div>
+        <button class="btn" style="background: var(--accent-secondary); color: #14141c; height: 44px;" onclick="buscarCliente()">Buscar</button>
+      </div>
+      <div id="resultadoBusca" style="margin-top: 18px; display: none;"></div>
+    </div>
+
+    <div class="card">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Cadastrar Novo Cliente</p>
+      <div id="alertaCliente" class="alerta erro"></div>
+      <div id="sucessoCliente" class="alerta" style="background: rgba(74,222,128,0.1); color: var(--success); border: 1px solid rgba(74,222,128,0.25);"></div>
+
+      <form id="formCliente">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px;">
+          <div class="campo">
+            <label for="nome">Nome</label>
+            <input type="text" id="nome" required>
+          </div>
+          <div class="campo">
+            <label for="cpfCnpj">CPF/CNPJ</label>
+            <input type="text" id="cpfCnpj" required>
+          </div>
+          <div class="campo">
+            <label for="telefoneWhatsapp">WhatsApp</label>
+            <input type="text" id="telefoneWhatsapp">
+          </div>
+          <div class="campo">
+            <label for="email">E-mail</label>
+            <input type="email" id="email">
+          </div>
+        </div>
+        <div class="campo">
+          <label for="endereco">Endereço</label>
+          <input type="text" id="endereco">
+        </div>
+        <div class="campo">
+          <label for="observacoes">Observações</label>
+          <input type="text" id="observacoes">
+        </div>
+        <button type="submit" class="btn" style="background: var(--accent); color: #14141c;">Cadastrar Cliente</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    if (exigirLogin("PROFISSIONAL")) {
+      document.getElementById("nomeUsuario").textContent = obterUsuarioLogado().nome;
+    }
+
+    async function buscarCliente() {
+      const cpfCnpj = document.getElementById("buscaCpfCnpj").value.trim();
+      const resultadoDiv = document.getElementById("resultadoBusca");
+
+      if (!cpfCnpj) return;
+
+      try {
+        const cliente = await apiGet("/clientes/" + cpfCnpj);
+        resultadoDiv.style.display = "block";
+        resultadoDiv.innerHTML = `
+          <div style="background: rgba(74,222,128,0.08); border: 1px solid rgba(74,222,128,0.25); border-radius: 8px; padding: 14px;">
+            <strong>${cliente.nome}</strong> — ${cliente.cpfCnpj}<br>
+            <span style="color: var(--text-muted); font-size: 13px;">${cliente.email || "sem e-mail"} · ${cliente.telefoneWhatsapp || "sem telefone"}</span>
+          </div>
+        `;
+      } catch (erro) {
+        resultadoDiv.style.display = "block";
+        resultadoDiv.innerHTML = `
+          <div style="background: var(--danger-bg); border: 1px solid rgba(248,113,113,0.25); border-radius: 8px; padding: 14px; color: var(--danger);">
+            Nenhum cliente encontrado com esse documento.
+          </div>
+        `;
+      }
+    }
+
+    const formCliente = document.getElementById("formCliente");
+    const alertaCliente = document.getElementById("alertaCliente");
+    const sucessoCliente = document.getElementById("sucessoCliente");
+
+    formCliente.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      alertaCliente.classList.remove("mostrar");
+      sucessoCliente.classList.remove("mostrar");
+
+      const dados = {
+        nome: document.getElementById("nome").value,
+        cpfCnpj: document.getElementById("cpfCnpj").value,
+        telefoneWhatsapp: document.getElementById("telefoneWhatsapp").value,
+        email: document.getElementById("email").value,
+        endereco: document.getElementById("endereco").value,
+        observacoes: document.getElementById("observacoes").value,
+      };
+
+      try {
+        const clienteCriado = await apiPost("/clientes", dados);
+        sucessoCliente.textContent = `Cliente "${clienteCriado.nome}" cadastrado com sucesso (id ${clienteCriado.idCliente}).`;
+        sucessoCliente.classList.add("mostrar");
+        formCliente.reset();
+      } catch (erro) {
+        alertaCliente.textContent = erro.message;
+        alertaCliente.classList.add("mostrar");
+      }
+    });
+  </script>
+
+</body>
+</html>

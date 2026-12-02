@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Equipamentos — Sistema DJ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar-flutuante">
+    <div class="navbar-marca">🎧 Sistema DJ</div>
+    <div class="navbar-links">
+      <a href="/dashboard-profissional.html">Painel</a>
+      <a href="/clientes.html">Clientes</a>
+      <a href="/eventos.html">Agenda</a>
+      <a href="/equipamentos.html" class="ativo">Equipamentos</a>
+    </div>
+    <div class="navbar-usuario">
+      <span id="nomeUsuario">—</span>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1 style="font-size: 24px; margin-bottom: 24px;">Equipamentos</h1>
+
+    <div class="card" style="margin-bottom: 32px;">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Novo Equipamento</p>
+      <div id="alertaEquipamento" class="alerta erro"></div>
+      <div id="sucessoEquipamento" class="alerta" style="background: rgba(74,222,128,0.1); color: var(--success); border: 1px solid rgba(74,222,128,0.25);"></div>
+
+      <form id="formEquipamento">
+        <div style="display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 18px;">
+          <div class="campo">
+            <label for="codigo">Código</label>
+            <input type="text" id="codigo" required placeholder="Ex: CX-002">
+          </div>
+          <div class="campo">
+            <label for="descricao">Descrição</label>
+            <input type="text" id="descricao" required>
+          </div>
+          <div class="campo">
+            <label for="quantidade">Quantidade</label>
+            <input type="number" id="quantidade" min="1" required>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="observacoes">Observações</label>
+          <input type="text" id="observacoes">
+        </div>
+        <button type="submit" class="btn" style="background: var(--accent); color: #14141c;">Cadastrar Equipamento</button>
+      </form>
+    </div>
+
+    <div class="card" style="margin-bottom: 32px;">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Acervo</p>
+      <div id="listaEquipamentos"></div>
+    </div>
+
+    <div class="card">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Verificar Disponibilidade por Data</p>
+      <div style="display: flex; gap: 12px; align-items: flex-end; margin-bottom: 18px;">
+        <div class="campo" style="margin-bottom: 0;">
+          <label for="dataDisponibilidade">Data</label>
+          <input type="date" id="dataDisponibilidade">
+        </div>
+        <div class="campo" style="margin-bottom: 0;">
+          <label for="horaInicioDisp">Hora início (opcional)</label>
+          <input type="time" id="horaInicioDisp">
+        </div>
+        <div class="campo" style="margin-bottom: 0;">
+          <label for="horaFimDisp">Hora fim (opcional)</label>
+          <input type="time" id="horaFimDisp">
+        </div>
+        <button class="btn" style="background: var(--accent-secondary); color: #14141c; height: 44px;" onclick="consultarDisponibilidade()">Consultar</button>
+      </div>
+      <div id="resultadoDisponibilidade"></div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    if (exigirLogin("PROFISSIONAL")) {
+      document.getElementById("nomeUsuario").textContent = obterUsuarioLogado().nome;
+    }
+
+    const formEquipamento = document.getElementById("formEquipamento");
+    const alertaEquipamento = document.getElementById("alertaEquipamento");
+    const sucessoEquipamento = document.getElementById("sucessoEquipamento");
+
+    formEquipamento.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      alertaEquipamento.classList.remove("mostrar");
+      sucessoEquipamento.classList.remove("mostrar");
+
+      const dados = {
+        codigo: document.getElementById("codigo").value,
+        descricao: document.getElementById("descricao").value,
+        quantidade: document.getElementById("quantidade").value,
+        observacoes: document.getElementById("observacoes").value,
+      };
+
+      try {
+        const criado = await apiPost("/equipamentos", dados);
+        sucessoEquipamento.textContent = `Equipamento "${criado.codigo}" cadastrado com sucesso.`;
+        sucessoEquipamento.classList.add("mostrar");
+        formEquipamento.reset();
+        carregarEquipamentos();
+      } catch (erro) {
+        alertaEquipamento.textContent = erro.message;
+        alertaEquipamento.classList.add("mostrar");
+      }
+    });
+
+    function badgeSituacao(situacao) {
+      const mapa = {
+        ATIVO: "badge-ativo",
+        MANUTENCAO: "badge-pendente",
+        INATIVO: "badge-cancelado",
+      };
+      return `<span class="badge ${mapa[situacao] || ''}">${situacao}</span>`;
+    }
+
+    // Altera a situacao reaproveitando os demais dados do equipamento ja carregados
+    // (o endpoint PUT exige o objeto completo, nao existe PATCH parcial para Equipamento).
+    async function alterarSituacaoEquipamento(equipamento, novaSituacao) {
+      const dadosAtualizados = {
+        codigo: equipamento.codigo,
+        descricao: equipamento.descricao,
+        situacao: novaSituacao,
+        disponibilidade: equipamento.disponibilidade,
+        quantidade: equipamento.quantidade,
+        observacoes: equipamento.observacoes,
+      };
+      try {
+        await apiPut(`/equipamentos/${equipamento.idEquipamento}`, dadosAtualizados);
+        carregarEquipamentos();
+      } catch (erro) {
+        alert(erro.message);
+      }
+    }
+
+    async function carregarEquipamentos() {
+      const lista = document.getElementById("listaEquipamentos");
+      try {
+        const equipamentos = await apiGet("/equipamentos");
+        if (equipamentos.length === 0) {
+          lista.innerHTML = `<p style="color: var(--text-muted); font-size: 14px;">Nenhum equipamento cadastrado.</p>`;
+          return;
+        }
+
+        lista.innerHTML = equipamentos.map(eq => `
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border);">
+            <div>
+              <strong>${eq.codigo}</strong> — ${eq.descricao}
+              <br>
+              <span style="color: var(--text-muted); font-size: 13px;">Quantidade total: ${eq.quantidade}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              ${badgeSituacao(eq.situacao)}
+              <select onchange='alterarSituacaoEquipamento(${JSON.stringify(eq)}, this.value)' style="width: auto; font-size: 12px;">
+                <option value="">Mudar situação...</option>
+                <option value="ATIVO">Ativo</option>
+                <option value="MANUTENCAO">Manutenção</option>
+                <option value="INATIVO">Inativo</option>
+              </select>
+            </div>
+          </div>
+        `).join("");
+      } catch (erro) {
+        lista.innerHTML = `<p style="color: var(--danger); font-size: 14px;">Erro ao carregar equipamentos: ${erro.message}</p>`;
+      }
+    }
+
+    async function consultarDisponibilidade() {
+      const data = document.getElementById("dataDisponibilidade").value;
+      const horaInicio = document.getElementById("horaInicioDisp").value;
+      const horaFim = document.getElementById("horaFimDisp").value;
+      const resultado = document.getElementById("resultadoDisponibilidade");
+
+      if (!data) {
+        resultado.innerHTML = `<p style="color: var(--danger); font-size: 13px;">Informe uma data.</p>`;
+        return;
+      }
+
+      let caminho = `/evento-equipamentos/disponibilidade?data=${data}`;
+      if (horaInicio && horaFim) {
+        caminho += `&horaInicio=${horaInicio}:00&horaFim=${horaFim}:00`;
+      }
+
+      try {
+        const disponibilidade = await apiGet(caminho);
+        if (disponibilidade.length === 0) {
+          resultado.innerHTML = `<p style="color: var(--text-muted); font-size: 14px;">Nenhum equipamento cadastrado.</p>`;
+          return;
+        }
+        resultado.innerHTML = disponibilidade.map(item => `
+          <div style="display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px;">
+            <span><strong>${item.codigo}</strong> — ${item.descricao}</span>
+            <span style="color: ${item.quantidadeDisponivel > 0 ? 'var(--success)' : 'var(--danger)'};">
+              ${item.quantidadeDisponivel} de ${item.quantidadeTotal} disponível
+            </span>
+          </div>
+        `).join("");
+      } catch (erro) {
+        resultado.innerHTML = `<p style="color: var(--danger); font-size: 13px;">${erro.message}</p>`;
+      }
+    }
+
+    carregarEquipamentos();
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrar — Sistema DJ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <div class="page-center">
+    <div class="card" style="width: 100%; max-width: 380px;">
+
+      <div class="equalizer">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+
+      <h1 style="font-size: 22px; margin-bottom: 6px;">Entrar</h1>
+      <p style="color: var(--text-muted); font-size: 14px; margin: 0 0 28px 0;">
+        Acesse o painel de gestão de eventos
+      </p>
+
+      <div id="alertaErro" class="alerta erro"></div>
+
+      <form id="formLogin">
+        <div class="campo">
+          <label for="email">E-mail</label>
+          <input type="email" id="email" required autocomplete="username">
+        </div>
+
+        <div class="campo">
+          <label for="senha">Senha</label>
+          <input type="password" id="senha" required autocomplete="current-password">
+        </div>
+
+        <button type="submit" class="btn-primary" id="btnEntrar">Entrar</button>
+      </form>
+      
+            <p style="text-align: center; margin-top: 16px;">
+        <a href="#" id="linkEsqueciSenha" style="font-size: 13px; color: var(--text-muted);">Esqueci minha senha</a>
+      </p>
+
+      <div id="modalRecuperacao" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: center; justify-content: center; z-index: 200;">
+        <div class="card" style="width: 100%; max-width: 380px;">
+          <h2 style="font-size: 18px; margin-bottom: 16px;">Recuperar senha</h2>
+
+          <div id="passoEmail">
+            <div class="alerta erro" id="alertaEmailRecuperacao"></div>
+            <div class="campo">
+              <label for="emailRecuperacao">E-mail</label>
+              <input type="email" id="emailRecuperacao" required>
+            </div>
+            <button class="btn-primary" onclick="solicitarCodigo()">Enviar código</button>
+            <button class="btn-secondary" style="width: 100%; margin-top: 8px;" onclick="fecharModalRecuperacao()">Cancelar</button>
+          </div>
+
+          <div id="passoCodigo" style="display: none;">
+            <div style="background: rgba(245,166,35,0.1); border: 1px solid rgba(245,166,35,0.3); border-radius: 8px; padding: 14px; margin-bottom: 18px; font-size: 13px;">
+              <strong>Atenção!</strong><br><br>
+              Em um ambiente de produção, este código seria enviado ao e-mail cadastrado do usuário. Como o envio automático de e-mails não faz parte do escopo definido para este projeto, o código é exibido diretamente nesta tela, apenas para fins de demonstração acadêmica.
+              <br><br>
+              <strong>Código de recuperação: <span id="codigoGerado" style="color: var(--accent); font-family: var(--font-mono);"></span></strong>
+              <br>
+              <span style="color: var(--text-muted);">Válido por 15 minutos.</span>
+            </div>
+            <div class="alerta erro" id="alertaRedefinir"></div>
+            <div class="campo">
+              <label for="codigoDigitado">Código recebido</label>
+              <input type="text" id="codigoDigitado" required>
+            </div>
+            <div class="campo">
+              <label for="novaSenha">Nova senha</label>
+              <input type="password" id="novaSenha" required>
+            </div>
+            <button class="btn-primary" onclick="redefinirSenhaAgora()">Redefinir senha</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const form = document.getElementById("formLogin");
+    const alertaErro = document.getElementById("alertaErro");
+    const btnEntrar = document.getElementById("btnEntrar");
+
+    form.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      alertaErro.classList.remove("mostrar");
+      btnEntrar.disabled = true;
+      btnEntrar.textContent = "Entrando...";
+
+      const email = document.getElementById("email").value;
+      const senha = document.getElementById("senha").value;
+
+      try {
+
+        // Tela unificada (5.6): tentamos primeiro como Profissional.
+        // So tentamos como Administrador se a primeira tentativa falhar
+        // por credencial invalida - assim a pessoa nao precisa dizer
+        // "quem ela e", o sistema descobre.
+        
+        const profissional = await apiPost("/profissionais/login", { email, senha });
+        salvarSessaoLocal("PROFISSIONAL", profissional);
+        window.location.href = "/dashboard-profissional.html";
+        return;
+      } catch (erroProfissional) {
+
+        // Credenciais invalidas ou pendente/bloqueado -> tenta como Administrador
+        
+      }
+
+      try {
+        const administrador = await apiPost("/administradores/login", { email, senha });
+        salvarSessaoLocal("ADMINISTRADOR", administrador);
+        window.location.href = "/dashboard-administrador.html";
+        return;
+      } catch (erroAdministrador) {
+        alertaErro.textContent = erroAdministrador.message || "E-mail ou senha incorretos.";
+        alertaErro.classList.add("mostrar");
+      } finally {
+        btnEntrar.disabled = false;
+        btnEntrar.textContent = "Entrar";
+      }
+    });
+    
+    let perfilRecuperacao = null;
+
+    document.getElementById("linkEsqueciSenha").addEventListener("click", (evento) => {
+      evento.preventDefault();
+      document.getElementById("modalRecuperacao").style.display = "flex";
+    });
+
+    function fecharModalRecuperacao() {
+      document.getElementById("modalRecuperacao").style.display = "none";
+      document.getElementById("passoEmail").style.display = "block";
+      document.getElementById("passoCodigo").style.display = "none";
+    }
+
+    async function solicitarCodigo() {
+      const email = document.getElementById("emailRecuperacao").value;
+      const alerta = document.getElementById("alertaEmailRecuperacao");
+      alerta.classList.remove("mostrar");
+
+      try {
+        const resposta = await apiPost("/profissionais/recuperar-senha", { email });
+        perfilRecuperacao = "profissional";
+        mostrarCodigo(resposta.token);
+      } catch (erroProfissional) {
+        try {
+          const resposta = await apiPost("/administradores/recuperar-senha", { email });
+          perfilRecuperacao = "administrador";
+          mostrarCodigo(resposta.token);
+        } catch (erroAdministrador) {
+          alerta.textContent = "E-mail não encontrado.";
+          alerta.classList.add("mostrar");
+        }
+      }
+    }
+
+    function mostrarCodigo(token) {
+      document.getElementById("codigoGerado").textContent = token;
+      document.getElementById("passoEmail").style.display = "none";
+      document.getElementById("passoCodigo").style.display = "block";
+    }
+
+    async function redefinirSenhaAgora() {
+      const email = document.getElementById("emailRecuperacao").value;
+      const token = document.getElementById("codigoDigitado").value;
+      const novaSenha = document.getElementById("novaSenha").value;
+      const alerta = document.getElementById("alertaRedefinir");
+      alerta.classList.remove("mostrar");
+
+      const caminho = perfilRecuperacao === "profissional"
+        ? "/profissionais/redefinir-senha"
+        : "/administradores/redefinir-senha";
+
+      try {
+        await apiPost(caminho, { email, token, novaSenha });
+        alert("Senha redefinida com sucesso! Faça login com a nova senha.");
+        fecharModalRecuperacao();
+      } catch (erro) {
+        alerta.textContent = erro.message;
+        alerta.classList.add("mostrar");
+      }
+    }
+  </script>
+
+</body>
+</html>

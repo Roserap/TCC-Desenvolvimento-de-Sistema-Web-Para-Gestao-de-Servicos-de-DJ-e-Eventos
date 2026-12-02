@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel — Sistema DJ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar-flutuante">
+    <div class="navbar-marca">🎧 Sistema DJ</div>
+    <div class="navbar-links">
+      <a href="/dashboard-profissional.html" class="ativo">Painel</a>
+      <a href="/clientes.html">Clientes</a>
+      <a href="/eventos.html">Agenda</a>
+      <a href="/equipamentos.html">Equipamentos</a>
+    </div>
+    <div class="navbar-usuario">
+      <span id="nomeUsuario">—</span>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1 style="font-size: 24px; margin-bottom: 4px;">Olá, <span id="saudacaoNome">profissional</span></h1>
+    <p style="color: var(--text-muted); margin: 0 0 28px 0;">Aqui está um resumo do seu negócio.</p>
+
+    <p class="secao-titulo">Indicadores</p>
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <div class="stat-label">Faturamento acumulado</div>
+        <div class="stat-valor">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Eventos no período</div>
+        <div class="stat-valor">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Equipamento mais usado</div>
+        <div class="stat-valor">—</div>
+      </div>
+    </div>
+
+    <p class="secao-titulo">Módulos</p>
+    <div class="shortcuts-grid">
+      <a href="/clientes.html" class="shortcut-card">
+        <div class="shortcut-titulo">Clientes</div>
+        <div class="shortcut-desc">Cadastrar e consultar clientes por CPF/CNPJ</div>
+      </a>
+      <a href="/eventos.html" class="shortcut-card">
+        <div class="shortcut-titulo">Agenda de Eventos</div>
+        <div class="shortcut-desc">Agendar, alterar e acompanhar eventos</div>
+      </a>
+      <a href="/equipamentos.html" class="shortcut-card">
+        <div class="shortcut-titulo">Equipamentos</div>
+        <div class="shortcut-desc">Gerenciar acervo e disponibilidade</div>
+      </a>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    if (exigirLogin("PROFISSIONAL")) {
+      const usuario = obterUsuarioLogado();
+      document.getElementById("nomeUsuario").textContent = usuario.nome;
+      document.getElementById("saudacaoNome").textContent = usuario.nome.split(" ")[0];
+
+      const formatadorMoeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+      apiGet("/relatorios/dashboard")
+        .then((dados) => {
+          const cards = document.querySelectorAll("#statsGrid .stat-valor");
+          cards[0].textContent = formatadorMoeda.format(dados.faturamentoAcumulado || 0);
+          cards[1].textContent = dados.quantidadeEventosNoPeriodo || 0;
+
+          if (dados.equipamentosMaisUtilizados && dados.equipamentosMaisUtilizados.length > 0) {
+            const top = dados.equipamentosMaisUtilizados[0];
+            cards[2].textContent = top.codigo;
+            cards[2].nextElementSibling?.remove(); // evita duplicar sub se recarregar
+            const sub = document.createElement("div");
+            sub.className = "stat-sub";
+            sub.textContent = top.totalUtilizado + " utilizações";
+            cards[2].insertAdjacentElement("afterend", sub);
+          } else {
+            cards[2].textContent = "—";
+          }
+        })
+        .catch((erro) => {
+          console.error("Erro ao carregar indicadores:", erro);
+        });
+    }
+  </script>
+
+</body>
+</html>

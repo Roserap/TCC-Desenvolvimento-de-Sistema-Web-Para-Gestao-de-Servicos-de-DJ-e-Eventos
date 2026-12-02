@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agenda — Sistema DJ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <nav class="navbar-flutuante">
+    <div class="navbar-marca">🎧 Sistema DJ</div>
+    <div class="navbar-links">
+      <a href="/dashboard-profissional.html">Painel</a>
+      <a href="/clientes.html">Clientes</a>
+      <a href="/eventos.html" class="ativo">Agenda</a>
+      <a href="/equipamentos.html">Equipamentos</a>
+    </div>
+    <div class="navbar-usuario">
+      <span id="nomeUsuario">—</span>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1 style="font-size: 24px; margin-bottom: 24px;">Agenda de Eventos</h1>
+
+    <div class="card" style="margin-bottom: 32px;">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Novo Evento</p>
+      <div id="alertaEvento" class="alerta erro"></div>
+      <div id="sucessoEvento" class="alerta" style="background: rgba(74,222,128,0.1); color: var(--success); border: 1px solid rgba(74,222,128,0.25);"></div>
+
+      <div style="display: flex; gap: 12px; align-items: flex-end; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--border);">
+        <div class="campo" style="flex: 1; margin-bottom: 0;">
+          <label for="clienteCpfCnpj">Cliente (CPF/CNPJ)</label>
+          <input type="text" id="clienteCpfCnpj" placeholder="Buscar cliente ja cadastrado">
+        </div>
+        <button class="btn" style="background: var(--accent-secondary); color: #14141c; height: 44px;" onclick="buscarClienteParaEvento()">Buscar</button>
+      </div>
+      <div id="clienteSelecionado" style="display: none; margin-bottom: 18px; padding: 10px 14px; background: rgba(74,222,128,0.08); border: 1px solid rgba(74,222,128,0.25); border-radius: 8px; font-size: 13px;"></div>
+
+      <form id="formEvento">
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px;">
+          <div class="campo">
+            <label for="data">Data</label>
+            <input type="date" id="data" required>
+          </div>
+          <div class="campo">
+            <label for="horaInicio">Hora inicio</label>
+            <input type="time" id="horaInicio" required>
+          </div>
+          <div class="campo">
+            <label for="horaFim">Hora fim</label>
+            <input type="time" id="horaFim" required>
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 18px;">
+          <div class="campo">
+            <label for="valorContratado">Valor contratado (R$)</label>
+            <input type="number" step="0.01" id="valorContratado">
+          </div>
+          <div class="campo">
+            <label for="endereco">Endereço do evento</label>
+            <input type="text" id="endereco" required>
+          </div>
+        </div>
+        <button type="submit" class="btn" style="background: var(--accent); color: #14141c;">Agendar Evento</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+        <p class="secao-titulo" style="margin-bottom: 0;">Agenda</p>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <input type="date" id="filtroDataInicio" style="width: auto;">
+          <span style="color: var(--text-dim);">até</span>
+          <input type="date" id="filtroDataFim" style="width: auto;">
+          <button class="btn-secondary" onclick="carregarAgenda()">Filtrar</button>
+        </div>
+      </div>
+      <div id="listaEventos"></div>
+    </div>
+  </div>
+  
+        <div id="listaEventos"></div>
+    
+
+    <div class="card" style="margin-top: 32px;">
+      <p class="secao-titulo" style="margin-bottom: 18px;">Associar Equipamento a Evento</p>
+      <div id="alertaAssociacao" class="alerta erro"></div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 12px; align-items: flex-end; margin-bottom: 24px;">
+        <div class="campo" style="margin-bottom: 0;">
+          <label for="selectEvento">Evento</label>
+          <select id="selectEvento"></select>
+        </div>
+        <div class="campo" style="margin-bottom: 0;">
+          <label for="selectEquipamento">Equipamento</label>
+          <select id="selectEquipamento"></select>
+        </div>
+        <div class="campo" style="margin-bottom: 0;">
+          <label for="quantidadeAssociar">Quantidade</label>
+          <input type="number" id="quantidadeAssociar" min="1" value="1">
+        </div>
+        <button class="btn" style="background: var(--accent); color: #14141c; height: 44px;" onclick="associarEquipamento()">Associar</button>
+      </div>
+
+      <div id="equipamentosDoEvento"></div>
+    </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    if (exigirLogin("PROFISSIONAL")) {
+      document.getElementById("nomeUsuario").textContent = obterUsuarioLogado().nome;
+    }
+
+    let clienteIdSelecionado = null;
+    const formatadorMoeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+    async function buscarClienteParaEvento() {
+      const cpfCnpj = document.getElementById("clienteCpfCnpj").value.trim();
+      const div = document.getElementById("clienteSelecionado");
+      if (!cpfCnpj) return;
+
+      try {
+        const cliente = await apiGet("/clientes/" + cpfCnpj);
+        clienteIdSelecionado = cliente.idCliente;
+        div.style.display = "block";
+        div.style.color = "var(--success)";
+        div.textContent = `Cliente selecionado: ${cliente.nome} (id ${cliente.idCliente})`;
+      } catch (erro) {
+        clienteIdSelecionado = null;
+        div.style.display = "block";
+        div.style.color = "var(--danger)";
+        div.innerHTML = `Cliente nao encontrado. <a href="/clientes.html">Cadastrar novo cliente</a>`;
+      }
+    }
+
+    const formEvento = document.getElementById("formEvento");
+    const alertaEvento = document.getElementById("alertaEvento");
+    const sucessoEvento = document.getElementById("sucessoEvento");
+
+    formEvento.addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      alertaEvento.classList.remove("mostrar");
+      sucessoEvento.classList.remove("mostrar");
+
+      if (!clienteIdSelecionado) {
+        alertaEvento.textContent = "Busque e selecione um cliente antes de agendar.";
+        alertaEvento.classList.add("mostrar");
+        return;
+      }
+
+      const dados = {
+        cliente: { idCliente: clienteIdSelecionado },
+        data: document.getElementById("data").value,
+        horaInicio: document.getElementById("horaInicio").value + ":00",
+        horaFim: document.getElementById("horaFim").value + ":00",
+        valorContratado: document.getElementById("valorContratado").value || 0,
+        endereco: document.getElementById("endereco").value,
+      };
+
+      try {
+        const eventoCriado = await apiPost("/eventos", dados);
+        sucessoEvento.textContent = `Evento agendado com sucesso (id ${eventoCriado.idEvento}).`;
+        sucessoEvento.classList.add("mostrar");
+        formEvento.reset();
+        document.getElementById("clienteSelecionado").style.display = "none";
+        clienteIdSelecionado = null;
+        carregarAgenda();
+      } catch (erro) {
+        alertaEvento.textContent = erro.message;
+        alertaEvento.classList.add("mostrar");
+      }
+    });
+
+    function badgeStatus(status) {
+      const mapa = {
+        AGENDADO: "badge-agendado",
+        CONFIRMADO: "badge-ativo",
+        REALIZADO: "badge-ativo",
+        CANCELADO: "badge-cancelado",
+      };
+      return `<span class="badge ${mapa[status] || ''}">${status}</span>`;
+    }
+
+    async function alterarStatus(idEvento, selectEl) {
+      const novoStatus = selectEl.value;
+      try {
+        await apiPatch(`/eventos/${idEvento}/situacao?novaSituacao=${novoStatus}`);
+        carregarAgenda();
+      } catch (erro) {
+        alert(erro.message);
+      }
+    }
+
+    async function carregarAgenda() {
+      const dataInicio = document.getElementById("filtroDataInicio").value;
+      const dataFim = document.getElementById("filtroDataFim").value;
+      let caminho = "/eventos";
+      if (dataInicio && dataFim) {
+        caminho += `?dataInicio=${dataInicio}&dataFim=${dataFim}`;
+      }
+
+      const lista = document.getElementById("listaEventos");
+      try {
+        const eventos = await apiGet(caminho);
+        if (eventos.length === 0) {
+          lista.innerHTML = `<p style="color: var(--text-muted); font-size: 14px;">Nenhum evento encontrado.</p>`;
+          return;
+        }
+
+        lista.innerHTML = eventos.map(ev => `
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border);">
+            <div>
+              <strong>${ev.data}</strong> · ${ev.horaInicio.substring(0,5)} às ${ev.horaFim.substring(0,5)}
+              — ${ev.cliente?.nome || "cliente id " + ev.cliente?.idCliente}
+              <br>
+              <span style="color: var(--text-muted); font-size: 13px;">${ev.endereco} · ${formatadorMoeda.format(ev.valorContratado || 0)}</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              ${badgeStatus(ev.status)}
+              <select onchange="alterarStatus(${ev.idEvento}, this)" style="width: auto; font-size: 12px;">
+                <option value="">Mudar status...</option>
+                <option value="AGENDADO">Agendado</option>
+                <option value="CONFIRMADO">Confirmado</option>
+                <option value="REALIZADO">Realizado</option>
+                <option value="CANCELADO">Cancelado</option>
+              </select>
+            </div>
+          </div>
+        `).join("");
+      } catch (erro) {
+        lista.innerHTML = `<p style="color: var(--danger); font-size: 14px;">Erro ao carregar agenda: ${erro.message}</p>`;
+      }
+    }
+    
+    async function carregarSelects() {
+        const selectEvento = document.getElementById("selectEvento");
+        const selectEquipamento = document.getElementById("selectEquipamento");
+
+        const eventos = await apiGet("/eventos");
+        selectEvento.innerHTML = eventos.map(ev =>
+          `<option value="${ev.idEvento}">#${ev.idEvento} - ${ev.data} ${ev.horaInicio.substring(0,5)} (${ev.status})</option>`
+        ).join("");
+
+        const equipamentos = await apiGet("/equipamentos");
+        selectEquipamento.innerHTML = equipamentos.map(eq =>
+          `<option value="${eq.idEquipamento}">${eq.codigo} - ${eq.descricao}</option>`
+        ).join("");
+
+        if (eventos.length > 0) {
+          carregarEquipamentosDoEvento(eventos[0].idEvento);
+        }
+        selectEvento.addEventListener("change", () => carregarEquipamentosDoEvento(selectEvento.value));
+      }
+
+      async function carregarEquipamentosDoEvento(idEvento) {
+        const div = document.getElementById("equipamentosDoEvento");
+        if (!idEvento) {
+          div.innerHTML = "";
+          return;
+        }
+        try {
+          const associacoes = await apiGet(`/evento-equipamentos/evento/${idEvento}`);
+          if (associacoes.length === 0) {
+            div.innerHTML = `<p style="color: var(--text-muted); font-size: 13px;">Nenhum equipamento associado a este evento ainda.</p>`;
+            return;
+          }
+          div.innerHTML = `<p class="secao-titulo" style="font-size: 12px; margin-bottom: 10px;">Já associados a este evento</p>` +
+            associacoes.map(a => `
+              <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px;">
+                <span>${a.equipamento.codigo} - ${a.equipamento.descricao}</span>
+                <span style="color: var(--text-muted);">${a.quantidade} unidade(s)</span>
+              </div>
+            `).join("");
+        } catch (erro) {
+          div.innerHTML = `<p style="color: var(--danger); font-size: 13px;">${erro.message}</p>`;
+        }
+      }
+
+      async function associarEquipamento() {
+        const idEvento = document.getElementById("selectEvento").value;
+        const idEquipamento = document.getElementById("selectEquipamento").value;
+        const quantidade = document.getElementById("quantidadeAssociar").value;
+        const alerta = document.getElementById("alertaAssociacao");
+        alerta.classList.remove("mostrar");
+
+        if (!idEvento || !idEquipamento) {
+          alerta.textContent = "Selecione um evento e um equipamento.";
+          alerta.classList.add("mostrar");
+          return;
+        }
+
+        try {
+          await apiPost("/evento-equipamentos", {
+            evento: { idEvento: idEvento },
+            equipamento: { idEquipamento: idEquipamento },
+            quantidade: quantidade,
+          });
+          carregarEquipamentosDoEvento(idEvento);
+        } catch (erro) {
+          alerta.textContent = erro.message;
+          alerta.classList.add("mostrar");
+        }
+      }
+
+      carregarSelects();
+
+    carregarAgenda();
+  </script>
+
+</body>
+</html>
